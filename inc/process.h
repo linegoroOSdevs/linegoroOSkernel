@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 struct syscall_frame;
+struct task_info;
 
 #define PROCESS_SIGRETURN_SENTINEL (-4093L)
 
@@ -23,6 +24,7 @@ extern uint64_t process_exit_status;
 
 int process_init(void);
 int process_install_init(void);
+long process_list(struct task_info *entries, uint64_t capacity);
 long process_exec(const char *path);
 long process_execve(const char *path, uint64_t argv_address,
                     uint64_t envp_address, struct syscall_frame *frame);

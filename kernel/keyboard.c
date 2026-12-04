@@ -50,6 +50,77 @@ static unsigned char inb(unsigned short port)
     return value;
 }
 
+static void outb(unsigned short port, unsigned char value)
+{
+    __asm__ volatile ("outb %0, %1" : : "a"(value), "Nd"(port));
+}
+
+static bool keyboard_wait_input_clear(void)
+{
+    for (unsigned int i = 0; i < 1000000; ++i) {
+        if ((inb(0x64) & 2u) == 0)
+            return true;
+        __asm__ volatile ("pause");
+    }
+    return false;
+}
+
+static int keyboard_wait_ack(void)
+{
+    for (unsigned int i = 0; i < 1000000; ++i) {
+        if ((inb(0x64) & 1u) != 0) {
+            unsigned char response = inb(0x60);
+            if (response == 0xFA)
+                return 1;
+            if (response == 0xFE)
+                return 0;
+        }
+        __asm__ volatile ("pause");
+    }
+    return -1;
+}
+
+static bool keyboard_send_command_byte(unsigned char value)
+{
+    for (unsigned int attempt = 0; attempt < 3; ++attempt) {
+        if (!keyboard_wait_input_clear())
+            return false;
+        outb(0x60, value);
+
+        int response = keyboard_wait_ack();
+        if (response > 0)
+            return true;
+        if (response < 0)
+            return false;
+    }
+    return false;
+}
+
+static bool keyboard_set_leds(unsigned char leds)
+{
+    return keyboard_send_command_byte(0xED) &&
+           keyboard_send_command_byte(leds);
+}
+
+static void keyboard_panic_delay(unsigned int units)
+{
+    for (unsigned int unit = 0; unit < units; ++unit) {
+        for (volatile unsigned int i = 0; i < 10000000; ++i)
+            __asm__ volatile ("pause");
+    }
+}
+
+_Noreturn void keyboard_panic_blink(void)
+{
+    const unsigned char leds_on = 0x07;
+    for (;;) {
+        (void)keyboard_set_leds(leds_on);
+        keyboard_panic_delay(3);
+        (void)keyboard_set_leds(0);
+        keyboard_panic_delay(3);
+    }
+}
+
 void keyboard_init(void)
 {
     left_shift = false;

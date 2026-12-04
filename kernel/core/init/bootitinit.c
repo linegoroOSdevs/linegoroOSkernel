@@ -1,3 +1,5 @@
+
+//the init system for the kernel, this is the first code that runs after the bootloader
 #include "bootitinit.h"
 
 #define VGA_WIDTH 80
@@ -54,6 +56,20 @@ static void put_string(const char *text, unsigned char color)
         put_char(*text++, color);
 }
 
+static void put_unsigned_decimal(uint64_t value)
+{
+    char digits[20];
+    unsigned int count = 0;
+
+    do {
+        digits[count++] = (char)('0' + value % 10);
+        value /= 10;
+    } while (value != 0);
+
+    while (count != 0)
+        put_char(digits[--count], 0x0F);
+}
+
 static void log_message(const char *tag, unsigned char color,
                         const char *message)
 {
@@ -79,6 +95,19 @@ void bootitinit_console_write(const char *text, size_t length)
 void bootitinit_info(const char *message)
 {
     log_message("[INFO]", 0x0B, message);
+}
+
+// is well check that it enough for run
+void bootitinit_log_memory_info(uint64_t total_bytes, uint64_t free_bytes)
+{
+    const uint64_t bytes_per_mib = 1024ULL * 1024ULL;
+
+    put_string("[INFO] RAM managed (max 1 GiB): ", 0x0B);
+    put_unsigned_decimal(total_bytes / bytes_per_mib);
+    put_string(" MiB total, ", 0x0F);
+    put_unsigned_decimal(free_bytes / bytes_per_mib);
+    put_string(" MiB free", 0x0F);
+    put_char('\n', 0x0F);
 }
 
 struct cpuid_values {
@@ -146,17 +175,17 @@ void bootitinit_log_cpu_type(void)
 
 void bootitinit_ok(const char *message)
 {
-    log_message("[OK]", 0x0A, message);
+    log_message("[OK]", 0x0A, message); //green
 }
 
 void bootitinit_warn(const char *message)
 {
-    log_message("[WARN]", 0x0E, message);
+    log_message("[WARN]", 0x0E, message); //yellow
 }
 
 void bootitinit_fail(const char *message)
 {
-    log_message("[FAIL]", 0x0C, message);
+    log_message("[FAIL]", 0x0C, message); //red
 }
 
 const char *bootitinit_check_vga(void)

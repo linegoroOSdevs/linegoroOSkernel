@@ -3,6 +3,9 @@
 
 #include <stdint.h>
 
+#define SYS_TASK_LIST 0x7ffe
+#define SYS_PANICNOW 0x7fff
+
 struct syscall_frame {
     uint64_t r15;
     uint64_t r14;

@@ -10,6 +10,9 @@ process/syscall support, user-mode programs, and a statically linked GNU Bash.
 This is a test/development build (`A0.12`). The kernel is not feature-complete
 and should not be used for production or as a security boundary.
 
+Boot diagnostics report the CPU vendor/model and allocator-managed/free RAM.
+Multiboot2 does not provide DDR module type or motherboard details.
+
 ## Requirements
 
 The build is intended for a POSIX-like environment, such as Linux or WSL:
@@ -61,12 +64,20 @@ make clean
 The Bash 5.3 source archive is downloaded once into `build/bash-5.3.tar.gz`
 and used to produce `build/user/bash.elf`.
 
+From the interactive Bash prompt, `panicNOW` (or `paincNOW`) deliberately
+triggers a kernel panic.
+
+Run `ps` from Bash to list the kernel's current processes and their states.
+Use Bash's `kill` builtin to send a signal to a process, for example
+`kill -STOP <pid>` or `kill -CONT <pid>`.
+
 ## Project layout
 
 - `boot/` - boot assembly and GRUB configuration
 - `kernel/` - kernel, filesystem, memory, process, and user-mode sources
 - `inc/` - public kernel headers
-- `user/` - init and standalone user programs
+- `kernel/system/` - standalone user programs
+- `kernel/user/` - user linker script and entry/embedding assembly
 - `tools/` - auxiliary build scripts
 - `build/` - generated objects and executables
 - `iso_root/` - generated ISO staging directory

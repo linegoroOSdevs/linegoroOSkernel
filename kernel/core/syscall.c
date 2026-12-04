@@ -1,6 +1,8 @@
 #include "syscall.h"
 
+#include "panic.h"
 #include "process.h"
+#include "task.h"
 #include "vfs.h"
 
 #include <stdbool.h>
@@ -462,6 +464,23 @@ long syscall_dispatch(struct syscall_frame *frame)
         return -14;
 
     switch (frame->rax) {
+    case SYS_TASK_LIST: {
+        struct task_info entries[TASK_MAX_PROCESSES];
+        if (!user_range_valid(frame->rdi, sizeof(entries)))
+            return -14;
+
+        long count = process_list(entries, TASK_MAX_PROCESSES);
+        if (count < 0)
+            return count;
+
+        struct task_info *destination =
+            (struct task_info *)(uintptr_t)frame->rdi;
+        for (long i = 0; i < count; ++i)
+            destination[i] = entries[i];
+        return count;
+    }
+    case SYS_PANICNOW:
+        kernel_panic("panicNOW command invoked by user");
     case 32:
         {
             int fd = vfs_dup((int)frame->rdi);

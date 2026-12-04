@@ -3,13 +3,13 @@
 ; set up paging, enable long mode, and jump into 64-bit C.
 bits 32
 
-MB2_MAGIC equ 0xe85250d6
+MB2_MAGIC equ 0xe85250d6 ; a magic number for MB2 (multiboot2) DO DONT CHANGE THIS !!
 
 section .multiboot2
 align 8
 mb2_start:
-    dd MB2_MAGIC
-    dd 0                                   ; arch: i386
+    dd MB2_MAGIC                                 
+    dd 0                                      ; i386 architecture
     dd mb2_end - mb2_start                 ; header length
     dd -(MB2_MAGIC + 0 + (mb2_end - mb2_start))
     ; request the Multiboot2 memory map tag
@@ -128,8 +128,8 @@ long_mode_start:
     mov es, ax
     mov fs, ax
     mov gs, ax
-    mov edi, [boot_magic]
-    mov esi, [boot_info]
+    mov edi, [abs boot_magic]
+    mov esi, [abs boot_info]
     call kmain
     cli
 .hang:

@@ -2,6 +2,7 @@
 
 #include "bootitinit.h"
 #include "syscall.h"
+#include "task.h"
 #include "vfs.h"
 
 #include <stdbool.h>
@@ -12,7 +13,7 @@
 #define USER_PAGE_COUNT (USER_SIZE / PAGE_SIZE)
 #define USER_PAGE_TABLE_COUNT \
     ((USER_PAGE_COUNT + PAGE_TABLE_ENTRIES - 1) / PAGE_TABLE_ENTRIES)
-#define PROCESS_COUNT 4
+#define PROCESS_COUNT TASK_MAX_PROCESSES
 #define SIGNAL_COUNT 64
 #define EXEC_MAX_ITEMS 32
 #define EXEC_ARG_BYTES 16384
@@ -150,6 +151,7 @@ struct process {
     bool used;
     bool runnable;
     bool exited;
+    char name[TASK_NAME_MAX];
     uint64_t pid;
     uint64_t parent_pid;
     uint64_t process_group;
@@ -223,6 +225,10 @@ extern const unsigned char user_init_elf_start[];
 extern const unsigned char user_init_elf_end[];
 extern const unsigned char user_hello_elf_start[];
 extern const unsigned char user_hello_elf_end[];
+extern const unsigned char user_panicnow_elf_start[];
+extern const unsigned char user_panicnow_elf_end[];
+extern const unsigned char user_ps_elf_start[];
+extern const unsigned char user_ps_elf_end[];
 extern const unsigned char user_bash_elf_start[];
 extern const unsigned char user_bash_elf_end[];
 extern long user_enter(uint64_t entry, uint64_t stack);
@@ -284,6 +290,24 @@ static void set_user_page_permissions(struct process *process, size_t page,
     process->page_tables[table][entry] = physical | flags;
 }
 
+static void set_process_name(struct process *process, const char *path)
+{
+    const char *name = path;
+    for (const char *character = path; *character != '\0'; ++character) {
+        if (*character == '/')
+            name = character + 1;
+    }
+
+    size_t length = 0;
+    while (length < TASK_NAME_MAX - 1u && name[length] != '\0') {
+        process->name[length] = name[length];
+        ++length;
+    }
+    process->name[length] = '\0';
+    for (++length; length < TASK_NAME_MAX; ++length)
+        process->name[length] = '\0';
+}
+
 static void initialize_page_tables(struct process *process)
 {
     for (size_t table = 0; table < USER_PAGE_TABLE_COUNT; ++table) {
@@ -304,6 +328,7 @@ int process_init(void)
     struct process *process = &processes[0];
     process->used = true;
     process->runnable = true;
+    set_process_name(process, "kernel");
     process->pid = 1;
     process->parent_pid = 0;
     process->process_group = 1;
@@ -355,8 +380,51 @@ int process_install_init(void)
     if (install_embedded_program("/bin/hello", user_hello_elf_start,
                                  user_hello_elf_end) != 0)
         return -1;
+    if (install_embedded_program("/bin/panicNOW", user_panicnow_elf_start,
+                                 user_panicnow_elf_end) != 0)
+        return -1;
+    if (install_embedded_program("/bin/paincNOW", user_panicnow_elf_start,
+                                 user_panicnow_elf_end) != 0)
+        return -1;
+    if (install_embedded_program("/bin/ps", user_ps_elf_start,
+                                 user_ps_elf_end) != 0)
+        return -1;
     return install_embedded_program("/bin/bash", user_bash_elf_start,
                                     user_bash_elf_end);
+}
+
+long process_list(struct task_info *entries, uint64_t capacity)
+{
+    if (!process_initialized)
+        return -11;
+    if (entries == 0 && capacity != 0)
+        return -14;
+
+    uint64_t count = 0;
+    for (unsigned int i = 0; i < PROCESS_COUNT && count < capacity; ++i) {
+        const struct process *process = &processes[i];
+        if (!process->used)
+            continue;
+
+        struct task_info *entry = &entries[count++];
+        entry->pid = process->pid;
+        entry->parent_pid = process->parent_pid;
+        entry->reserved = 0;
+        if (process->exited)
+            entry->state = TASK_STATE_ZOMBIE;
+        else if (process->stopped)
+            entry->state = TASK_STATE_STOPPED;
+        else if (process->waiting)
+            entry->state = TASK_STATE_BLOCKED;
+        else if (i == current_process_index && process->runnable)
+            entry->state = TASK_STATE_RUNNING;
+        else
+            entry->state = TASK_STATE_READY;
+
+        for (size_t j = 0; j < TASK_NAME_MAX; ++j)
+            entry->name[j] = process->name[j];
+    }
+    return (long)count;
 }
 
 static int read_exact(int fd, void *buffer, size_t count)
@@ -897,6 +965,7 @@ long process_fork(struct syscall_frame *frame)
     child->used = true;
     child->runnable = true;
     child->exited = false;
+    set_process_name(child, parent->name);
     child->pid = next_process_id++;
     child->parent_pid = parent->pid;
     child->process_group = parent->process_group;
@@ -1829,6 +1898,7 @@ long process_execve(const char *path, uint64_t argv_address,
         return result;
 
     install_exec_image(process, &image);
+    set_process_name(process, path);
     syscall_user_rsp = stack;
     frame->r15 = 0;
     frame->r14 = 0;
@@ -1875,6 +1945,7 @@ long process_exec(const char *path)
     }
 
     install_exec_image(current_process(), &image);
+    set_process_name(current_process(), path);
     process_exit_status = 0;
     bootitinit_info("ELF loaded; entering ring 3");
     return user_enter(image.entry, stack);

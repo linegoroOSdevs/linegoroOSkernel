@@ -19,8 +19,8 @@ for tool in bison curl make musl-gcc strip tar; do
     fi
 done
 
-if [ ! -f "$project_root/user/linker.ld" ]; then
-    printf 'Missing linker script: %s/user/linker.ld\n' "$project_root" >&2
+if [ ! -f "$project_root/kernel/user/linker.ld" ]; then
+    printf 'Missing linker script: %s/kernel/user/linker.ld\n' "$project_root" >&2
     exit 1
 fi
 
@@ -45,7 +45,7 @@ trap 'rm -rf -- "$build_dir"' EXIT
 
 tar -xzf "$archive" -C "$build_dir"
 source_dir="$build_dir/bash-$version"
-cp "$project_root/user/linker.ld" "$build_dir/user-linker.ld"
+cp "$project_root/kernel/user/linker.ld" "$build_dir/user-linker.ld"
 
 cd "$source_dir"
 ./configure \
